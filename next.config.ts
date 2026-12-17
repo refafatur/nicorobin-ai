@@ -8,6 +8,13 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   serverExternalPackages: ["onnxruntime-web", "espeak-phonemizer"],
+  outputFileTracingIncludes: {
+    "/api/tts": [
+      "./models/tts/**/*",
+      "./node_modules/espeak-phonemizer/dist/**/*",
+      "./node_modules/onnxruntime-web/dist/**/*",
+    ],
+  },
   turbopack: {
     rules: {
       "*.css": {

@@ -74,7 +74,10 @@ async function createEngine(): Promise<TtsEngine> {
   await initialize(espeakDistDir);
   await setVoice(config.espeak.voice || "id");
 
-  ort.env.wasm.numThreads = 4;
+  ort.env.wasm.numThreads = process.env.VERCEL ? 1 : 4;
+  ort.env.wasm.wasmPaths =
+    path.join(process.cwd(), "node_modules", "onnxruntime-web", "dist") +
+    path.sep;
   const session = await ort.InferenceSession.create(modelBytes);
   const scales = new ort.Tensor(
     "float32",
