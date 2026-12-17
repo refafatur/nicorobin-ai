@@ -7,6 +7,7 @@ const nextConfig: NextConfig = {
   },
   cacheComponents: true,
   partialPrefetching: true,
+  serverExternalPackages: ["onnxruntime-web", "espeak-phonemizer"],
   turbopack: {
     rules: {
       "*.css": {
