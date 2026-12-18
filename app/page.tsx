@@ -5,12 +5,15 @@ import { useCallback, useEffect, useRef, useState } from "react";
 type Status = "idle" | "listening" | "thinking" | "speaking";
 type CharacterFrame =
   | "idle"
+  | "half-blink"
   | "blink"
   | "wink"
   | "listening"
   | "thinking"
   | "speaking-1"
-  | "speaking-2";
+  | "speaking-2"
+  | "speaking-3"
+  | "speaking-4";
 
 interface HistoryTurn {
   role: "user" | "model";
@@ -18,22 +21,28 @@ interface HistoryTurn {
 }
 
 const OVERLAY_FRAMES: Exclude<CharacterFrame, "idle">[] = [
+  "half-blink",
   "blink",
   "wink",
   "listening",
   "thinking",
   "speaking-1",
   "speaking-2",
+  "speaking-3",
+  "speaking-4",
 ];
 
 const CHARACTER_FRAMES: Record<CharacterFrame, string> = {
   idle: "/character-idle.jpg",
+  "half-blink": "/character-half-blink.jpg",
   blink: "/character-blink.jpg",
   wink: "/character.jpg",
   listening: "/character-listening.jpg",
   thinking: "/character-thinking.jpg",
   "speaking-1": "/character-speaking-1.jpg",
   "speaking-2": "/character-speaking-2.jpg",
+  "speaking-3": "/character-speaking-3.jpg",
+  "speaking-4": "/character-speaking-4.jpg",
 };
 
 const TARGET_SAMPLE_RATE = 16000;
@@ -280,30 +289,45 @@ export default function Home() {
     };
   }, [clearTimers, stopMicCapture, stopSpeechOutput]);
 
-  // Natural blinking & occasional gentle wink during idle / listening
+  // Natural multi-step blinking & occasional gentle smile/wink during idle / listening
   useEffect(() => {
     if (status === "thinking" || status === "speaking" || isHearingVoice) return;
 
     let cancelled = false;
-    let mainTimeout: ReturnType<typeof setTimeout>;
-    let returnTimeout: ReturnType<typeof setTimeout>;
+    const timeouts: ReturnType<typeof setTimeout>[] = [];
+
+    const wait = (ms: number, fn: () => void) => {
+      const id = setTimeout(() => {
+        if (!cancelled) fn();
+      }, ms);
+      timeouts.push(id);
+    };
 
     const scheduleNextExpression = () => {
-      const delay = 2800 + Math.random() * 2500;
-      mainTimeout = setTimeout(() => {
-        if (cancelled) return;
-        const shouldWink = status === "idle" && Math.random() < 0.2;
-        setActiveFrame(shouldWink ? "wink" : "blink");
-
-        returnTimeout = setTimeout(
-          () => {
-            if (cancelled) return;
+      const delay = 2200 + Math.random() * 2400;
+      wait(delay, () => {
+        const roll = Math.random();
+        if (status === "idle" && roll < 0.18) {
+          setActiveFrame("wink");
+          wait(750, () => {
             setActiveFrame("idle");
             scheduleNextExpression();
-          },
-          shouldWink ? 750 : 150
-        );
-      }, delay);
+          });
+        } else {
+          // Smooth 3-step blink: half-blink -> blink -> half-blink -> idle
+          setActiveFrame("half-blink");
+          wait(55, () => {
+            setActiveFrame("blink");
+            wait(110, () => {
+              setActiveFrame("half-blink");
+              wait(55, () => {
+                setActiveFrame("idle");
+                scheduleNextExpression();
+              });
+            });
+          });
+        }
+      });
     };
 
     setActiveFrame("idle");
@@ -311,8 +335,7 @@ export default function Home() {
 
     return () => {
       cancelled = true;
-      clearTimeout(mainTimeout);
-      clearTimeout(returnTimeout);
+      timeouts.forEach(clearTimeout);
     };
   }, [status, isHearingVoice]);
 
@@ -336,6 +359,9 @@ export default function Home() {
 
     const sequence: CharacterFrame[] = [
       "speaking-1",
+      "speaking-2",
+      "speaking-3",
+      "speaking-4",
       "speaking-2",
       "speaking-1",
       "idle",
@@ -722,51 +748,32 @@ export default function Home() {
           startMicCapture();
         }
       }}
-      className="relative flex min-h-screen w-full items-center justify-center overflow-hidden bg-black px-4 py-6 text-white select-none"
+      className="relative flex min-h-[100dvh] w-full items-center justify-center overflow-hidden bg-black px-4 py-4 sm:px-6 text-white select-none"
     >
-      {/* Centerpiece Character + Mouth-Side Chat Bubble on Pure Black Background */}
-      <section className="z-10 flex items-center justify-center w-full max-w-4xl">
-        <div className="relative flex items-center justify-center">
-          {/* Steady Character Portrait with Seamless Base Layer + Smooth Overlay Crossfade */}
-          <div className="relative h-80 w-80 sm:h-[28rem] sm:w-[28rem] md:h-[32rem] md:w-[32rem]">
+      {/* Centerpiece Character on Pure Black Background */}
+      <section className="z-10 flex w-full max-w-5xl items-center justify-center">
+        {/* Steady Character Portrait with Seamless Base Layer + Smooth Overlay Crossfade */}
+        <div className="relative aspect-square w-[min(96vw,96vh)] shrink-0 md:w-[min(44rem,94vh)]">
+          <img
+            src={CHARACTER_FRAMES.idle}
+            alt="AI Character"
+            draggable={false}
+            className={`character-vignette pointer-events-none absolute inset-0 h-full w-full object-contain object-center select-none ${
+              activeFrame === "idle" ? "block" : "hidden"
+            }`}
+          />
+
+          {OVERLAY_FRAMES.map((frameKey) => (
             <img
-              src={CHARACTER_FRAMES.idle}
-              alt="AI Character"
+              key={frameKey}
+              src={CHARACTER_FRAMES[frameKey]}
+              alt={`AI Character (${frameKey})`}
               draggable={false}
-              className={`character-vignette pointer-events-none absolute inset-0 h-full w-full object-cover object-top select-none ${
-                activeFrame === "idle" ? "block" : "hidden"
+              className={`character-vignette pointer-events-none absolute inset-0 h-full w-full object-contain object-center select-none ${
+                activeFrame === frameKey ? "block" : "hidden"
               }`}
             />
-
-            {OVERLAY_FRAMES.map((frameKey) => (
-              <img
-                key={frameKey}
-                src={CHARACTER_FRAMES[frameKey]}
-                alt={`AI Character (${frameKey})`}
-                draggable={false}
-                className={`character-vignette pointer-events-none absolute inset-0 h-full w-full object-cover object-top select-none ${
-                  activeFrame === frameKey ? "block" : "hidden"
-                }`}
-              />
-            ))}
-
-            {/* Chat Bubble Shifted Right of Mouth (hidden while thinking) */}
-            {status !== "thinking" && (
-              <div className="absolute z-20 bottom-[52%] left-[64%] w-48 sm:left-[78%] sm:w-80 md:w-96 transition-opacity duration-300 ease-out">
-                <div className="relative rounded-2xl rounded-bl-sm border border-white/15 bg-zinc-900/90 px-4 py-3 text-left shadow-[0_10px_30px_rgba(0,0,0,0.75)] backdrop-blur-md">
-                  {/* Speech Bubble Tail pointing toward mouth */}
-                  <span
-                    aria-hidden="true"
-                    className="absolute -left-1.5 bottom-3 h-3 w-3 rotate-45 border-b border-l border-white/15 bg-zinc-900/90"
-                  />
-
-                  <p className="text-sm sm:text-base leading-relaxed text-white/95">
-                    {botReply}
-                  </p>
-                </div>
-              </div>
-            )}
-          </div>
+          ))}
         </div>
       </section>
     </main>
